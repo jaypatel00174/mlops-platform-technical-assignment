@@ -27,7 +27,21 @@ Python 3.12, FastAPI and Pydantic v2, SQLAlchemy 2 and Alembic, PostgreSQL 16, p
 
 ## Quick start
 
-Requirements: [uv](https://docs.astral.sh/uv/), Docker, make.
+### Everything in containers (needs only Docker and make)
+
+```bash
+make stack-up      # builds the images and starts database, migrations, API, worker and web UI
+make stack-seed    # optional: sample models, versions, deployments and metrics
+make smoke         # optional: runs the whole acceptance scenario against it (about 10 seconds)
+```
+
+Open http://localhost:8080 and pick a person to sign in. `make stack-down` stops it. This is a demo
+setup (development credentials, persona sign-in); see [docs/operations.md](docs/operations.md) for
+configuration, scaling, backup and restore, runbooks and what a shared environment still needs.
+
+### For working on the code
+
+Requirements: [uv](https://docs.astral.sh/uv/), Docker, make, Node 24.
 
 ```bash
 make bootstrap     # creates .env from .env.example, installs Python 3.12 dependencies
@@ -90,7 +104,7 @@ Feature branches merge into `dev` by pull request; `dev` is promoted to `main` b
 | M3 Async deployments | Outbox, worker, idempotency, retry, rollback, reconciler | Implemented, in review |
 | M4a Monitoring API | Metric ingest, series, health status, version comparison | Implemented, in review |
 | M4b Angular UI | Overview, models, versions, deployments, monitoring, error states | Implemented, in review |
-| M5 Packaging and CI | Full Compose stack, smoke test | Not started |
+| M5 Packaging and CI | Container images, full Compose stack, smoke test, backup and restore drill | Implemented, in review |
 
 What exists today: the domain rules (lifecycle, promotion policy, approvals with separation of duties, deployment status machine, failure classes, rollback safety, idempotency), the PostgreSQL schema with its concurrency guards, repositories, and an idempotent seed loader. On top of that, the registry and governance HTTP API (`/api/v1/models`, versions, validate, approve, reject, archive, audit events) with RFC 7807 errors, JWT auth, RBAC, ETag/If-Match and cursor pagination. M3 adds asynchronous deployments: `POST /api/v1/deployments` (requires an `Idempotency-Key`, answers `202`), status and timeline endpoints, `retry`, `rollback` and `GET /environments/{env}/bindings`. A transactional outbox feeds a worker that validates, deploys through a `ModelRuntime` port (a simulated runtime ships; a failing artifact can be requested with `?sim=timeout`, `?sim=reject`, `?sim=flaky:2` or `?sim=missing` on the artifact URI), retries transient failures with jittered backoff, and records every attempt. A reconciler repairs deployments a crashed worker left half done. M4a adds monitoring: `POST /api/v1/metrics` (service role, all-or-nothing batches that are safe to resend), `GET /models/{id}/metrics` (raw, hourly or daily series with a summary), `GET /models/{id}/status` (`HEALTHY`, `DEGRADED`, `CRITICAL`, `STALE` or `NO_DATA`, each with reasons) and `GET /models/{id}/versions/compare`. The health rules and thresholds are written down in [docs/monitoring.md](docs/monitoring.md). M4b adds the Angular UI (`make ui`): overview, models, versions with approval and deploy actions, live deployments with retry and rollback, monitoring charts and version comparison. The UI signs in through a development-only endpoint (`POST /api/v1/dev/token`, mounted only when `AUTH_BACKEND=dev_jwt` and `APP_ENV` is `local` or `test`); behind a real identity provider you paste a token. Seeded metrics end in July 2026, so seeded models read `STALE` until fresh samples arrive.
 

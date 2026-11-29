@@ -9,7 +9,7 @@ from mlops.platform.config import Settings
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 # Read by docker compose only, not by the application.
-COMPOSE_ONLY = {"POSTGRES_USER", "POSTGRES_PASSWORD", "POSTGRES_DB", "DB_PORT"}
+COMPOSE_ONLY = {"POSTGRES_USER", "POSTGRES_PASSWORD", "POSTGRES_DB", "DB_PORT", "WEB_PORT"}
 
 
 def _example_keys() -> set[str]:

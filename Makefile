@@ -6,7 +6,7 @@ BACKEND := backend
 COMPOSE ?= docker compose
 
 .DEFAULT_GOAL := help
-.PHONY: help bootstrap lint fmt typecheck arch test test-unit test-integration check up down migrate seed run worker token ui-install ui ui-build ui-test openapi clean
+.PHONY: help bootstrap lint fmt typecheck arch test test-unit test-integration check up down migrate seed run worker token ui-install ui ui-build ui-test openapi stack-up stack-down stack-seed stack-logs smoke backup restore-check clean
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-18s %s\n", $$1, $$2}'
@@ -77,6 +77,31 @@ ui-test: ## Frontend unit tests (single run)
 openapi: ## Regenerate docs/openapi.json and the UI's typed client from the backend
 	cd $(BACKEND) && $(UV) run python -m mlops.export_openapi ../docs/openapi.json
 	cd frontend && NG_CLI_ANALYTICS=false npm run api:types
+
+stack-up: ## Build and start the whole system in containers (UI on http://localhost:8080)
+	$(COMPOSE) up -d --build --wait
+
+stack-down: ## Stop the containers (add VOLUMES=1 to delete the database too)
+	$(COMPOSE) down $(if $(VOLUMES),-v,)
+
+stack-seed: ## Load the sample data into the running stack
+	$(COMPOSE) --profile seed run --rm seed
+
+stack-logs: ## Follow the logs of the API, worker and web containers
+	$(COMPOSE) logs -f --tail=100 api worker web
+
+smoke: ## Run the acceptance scenario against the running stack
+	python3 scripts/smoke_test.py
+
+backup: ## Dump the database to backups/ (custom format, restorable with pg_restore)
+	@mkdir -p backups
+	@file=backups/mlops-$$(date -u +%Y%m%dT%H%M%SZ).dump; \
+	$(COMPOSE) exec -T db sh -c 'pg_dump -U "$$POSTGRES_USER" -Fc "$$POSTGRES_DB"' > $$file && \
+	echo "wrote $$file ($$(wc -c < $$file) bytes)"
+
+restore-check: ## Prove a backup restores: load FILE into a scratch database and count rows
+	@test -n "$(FILE)" || { echo "usage: make restore-check FILE=backups/<name>.dump"; exit 2; }
+	scripts/restore_check.sh $(FILE)
 
 clean: ## Remove caches and build artefacts
 	find . -name __pycache__ -type d -prune -exec rm -rf {} +
