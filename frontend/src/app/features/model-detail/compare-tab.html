@@ -8,7 +8,7 @@
   </div>
 } @else {
   <section class="controls" aria-label="Comparison choices">
-    <label class="pick">
+    <div class="pick">
       <span class="soft">From</span>
       <mat-select
         [value]="a()"
@@ -19,9 +19,9 @@
           <mat-option [value]="name">v{{ name }}</mat-option>
         }
       </mat-select>
-    </label>
+    </div>
     <app-icon name="chevron" class="arrow" />
-    <label class="pick">
+    <div class="pick">
       <span class="soft">To</span>
       <mat-select
         [value]="b()"
@@ -32,8 +32,8 @@
           <mat-option [value]="name">v{{ name }}</mat-option>
         }
       </mat-select>
-    </label>
-    <label class="pick">
+    </div>
+    <div class="pick">
       <span class="soft">in</span>
       <mat-select
         [value]="environment()"
@@ -44,7 +44,7 @@
           <mat-option [value]="name">{{ name }}</mat-option>
         }
       </mat-select>
-    </label>
+    </div>
   </section>
 
   @if (!canCompare()) {

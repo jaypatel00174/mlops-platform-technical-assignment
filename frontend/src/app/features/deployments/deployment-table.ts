@@ -36,8 +36,8 @@ import { StatusChip } from '../../shared/status-chip';
               class="clickable"
               [class.selected]="d.deployment_id === selectedId()"
               tabindex="0"
-              (click)="select.emit(d.deployment_id)"
-              (keydown.enter)="select.emit(d.deployment_id)"
+              (click)="picked.emit(d.deployment_id)"
+              (keydown.enter)="picked.emit(d.deployment_id)"
               [attr.aria-selected]="d.deployment_id === selectedId()"
             >
               <td>
@@ -92,5 +92,5 @@ export class DeploymentTable {
   readonly showModel = input(true);
   /** Drop the less important columns when the table shares the screen with a detail panel. */
   readonly compact = input(false);
-  readonly select = output<string>();
+  readonly picked = output<string>();
 }

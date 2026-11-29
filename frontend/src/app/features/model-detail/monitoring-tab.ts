@@ -106,6 +106,7 @@ export class MonitoringTab implements OnDestroy {
   protected readonly environment = signal<string | null>(null);
   protected readonly preset = signal<Preset>('latest');
   private readonly resolutionChoice = signal<Resolution | null>(null);
+  private chosenByPerson = false;
 
   protected readonly resolution = computed(
     () => this.resolutionChoice() ?? DEFAULT_RESOLUTION[this.preset()],
@@ -186,12 +187,14 @@ export class MonitoringTab implements OnDestroy {
   });
 
   constructor() {
-    // Choose a sensible starting version and environment once health and versions are known.
+    // Start on what is live in production, else anything live, else anything that has data.
+    // Health arrives after the version list, so the choice is revisited when it does, until the
+    // person picks something themselves (then their choice is never overridden).
     effect(() => {
       const versions = this.versionNames();
       const status = this.status();
       untracked(() => {
-        if (this.version() !== null || versions.length === 0) return;
+        if (this.chosenByPerson || versions.length === 0) return;
         const live =
           status?.items.find((i) => i.live && i.environment === 'production') ??
           status?.items.find((i) => i.live);
@@ -219,7 +222,13 @@ export class MonitoringTab implements OnDestroy {
     this.series.destroy();
   }
 
+  protected pickEnvironment(environment: string): void {
+    this.chosenByPerson = true;
+    this.environment.set(environment);
+  }
+
   protected pickVersion(version: string): void {
+    this.chosenByPerson = true;
     this.version.set(version);
     // Keep the environment if this version has data there, otherwise follow the version.
     const items = (this.status()?.items ?? []).filter((i) => i.version === version);
