@@ -36,7 +36,7 @@ import { EmptyState, ErrorPanel, Skeleton } from '../../shared/states';
           message="Deploy a version from the Versions tab. It will show up here and update live."
         />
       } @else {
-        <app-deployment-table [deployments]="items()" [showModel]="false" (select)="open($event)" />
+        <app-deployment-table [deployments]="items()" [showModel]="false" (picked)="open($event)" />
       }
     </div>
   `,

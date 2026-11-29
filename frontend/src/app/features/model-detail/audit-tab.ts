@@ -44,7 +44,7 @@ const LABELS: Record<string, string> = {
       </div>
     } @else {
       <section class="controls">
-        <label class="pick">
+        <div class="pick">
           <span class="soft">Show history of</span>
           <mat-select
             [value]="target()"
@@ -56,7 +56,7 @@ const LABELS: Record<string, string> = {
               <mat-option [value]="name">Version {{ name }}</mat-option>
             }
           </mat-select>
-        </label>
+        </div>
       </section>
 
       <div class="card">

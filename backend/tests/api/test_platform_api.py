@@ -160,6 +160,7 @@ def test_the_openapi_contract_lists_every_endpoint(client: TestClient) -> None:
         "/api/v1/models/{model_id}/versions/{version}/archive",
         "/api/v1/models/{model_id}/versions/{version}/reject",
         "/api/v1/models/{model_id}/versions/{version}/validate",
+        "/health",
         "/health/live",
         "/health/ready",
     ]

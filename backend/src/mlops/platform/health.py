@@ -43,6 +43,16 @@ def build_health_router(
 ) -> APIRouter:
     router = APIRouter(tags=["health"])
 
+    @router.get(
+        "/health",
+        summary="Overall health (same answer as /health/ready)",
+        description="The single health endpoint named in the brief. Orchestrators should prefer "
+        "/health/live and /health/ready, which answer different questions.",
+        response_model=None,
+    )
+    def health() -> Any:
+        return ready()
+
     @router.get("/health/live", summary="The process is up")
     def live() -> dict[str, str]:
         return {"status": "ok"}

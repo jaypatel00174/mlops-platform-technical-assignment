@@ -65,18 +65,16 @@ describe('HTTP interceptors', () => {
     let caught: unknown;
     http.get('/api/v1/models/x').subscribe({ error: (error: unknown) => (caught = error) });
 
-    backend
-      .expectOne('/api/v1/models/x')
-      .flush(
-        {
-          code: 'NOT_FOUND',
-          title: 'Not found',
-          detail: 'model does not exist',
-          correlation_id: 'c1',
-          details: {},
-        },
-        { status: 404, statusText: 'Not Found' },
-      );
+    backend.expectOne('/api/v1/models/x').flush(
+      {
+        code: 'NOT_FOUND',
+        title: 'Not found',
+        detail: 'model does not exist',
+        correlation_id: 'c1',
+        details: {},
+      },
+      { status: 404, statusText: 'Not Found' },
+    );
 
     expect(caught).toBeInstanceOf(ApiError);
     expect((caught as ApiError).code).toBe('NOT_FOUND');

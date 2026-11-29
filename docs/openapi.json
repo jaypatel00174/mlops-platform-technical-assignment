@@ -3892,6 +3892,26 @@
         ]
       }
     },
+    "/health": {
+      "get": {
+        "description": "The single health endpoint named in the brief. Orchestrators should prefer /health/live and /health/ready, which answer different questions.",
+        "operationId": "health_health_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Overall health (same answer as /health/ready)",
+        "tags": [
+          "health"
+        ]
+      }
+    },
     "/health/live": {
       "get": {
         "operationId": "live_health_live_get",

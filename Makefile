@@ -6,7 +6,7 @@ BACKEND := backend
 COMPOSE ?= docker compose
 
 .DEFAULT_GOAL := help
-.PHONY: help bootstrap lint fmt typecheck arch test test-unit test-integration check up down migrate seed run worker token ui-install ui ui-build ui-test openapi stack-up stack-down stack-seed stack-logs smoke backup restore-check clean
+.PHONY: help bootstrap lint fmt typecheck arch test test-unit test-integration check up down migrate seed run worker token ui-install ui ui-build ui-lint ui-test openapi ops-validate stack-up stack-down stack-seed stack-logs smoke backup restore-check clean
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-18s %s\n", $$1, $$2}'
@@ -71,12 +71,18 @@ ui: ## Start the Angular UI on http://localhost:4200 (proxies /api to the API on
 ui-build: ## Production build of the UI
 	cd frontend && NG_CLI_ANALYTICS=false npm run build
 
+ui-lint: ## Lint and format-check the frontend
+	cd frontend && npm run lint && npm run format:check
+
 ui-test: ## Frontend unit tests (single run)
 	cd frontend && NG_CLI_ANALYTICS=false npm test -- --watch=false
 
 openapi: ## Regenerate docs/openapi.json and the UI's typed client from the backend
 	cd $(BACKEND) && $(UV) run python -m mlops.export_openapi ../docs/openapi.json
-	cd frontend && NG_CLI_ANALYTICS=false npm run api:types
+	cd frontend && NG_CLI_ANALYTICS=false npm run api:types && npx prettier --write src/app/api/schema.d.ts
+
+ops-validate: ## Validate the Kubernetes manifests and the Prometheus alert rules (needs Docker)
+	scripts/validate_ops.sh
 
 stack-up: ## Build and start the whole system in containers (UI on http://localhost:8080)
 	$(COMPOSE) up -d --build --wait

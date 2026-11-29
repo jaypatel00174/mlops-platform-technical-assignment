@@ -2,6 +2,48 @@
 
 Principle: test behaviour at the cheapest level that can prove it. Business rules are proven without a database; concurrency and persistence are proven on a real PostgreSQL; the end-to-end scenario proves the system is wired together. Tests are deterministic: fixed clock, fixed ID generator, seeded data, no network access outside the test containers.
 
+## What exists today
+
+The pyramid below is the strategy. This table is the current state, with real counts, so the two can be
+compared. Commands: `make check` (backend), `make ui-lint ui-test` (frontend), `make smoke`
+(against a running stack), `make ops-validate` (manifests and alert rules).
+
+| Level | Where | Count | Notes |
+|---|---|---|---|
+| Backend unit | `backend/tests/unit` | 523 | Lifecycle and deployment state machines, promotion policy, approval and separation of duties, rollback rules, failure classification and backoff, idempotency, outbox lifecycle, health thresholds and series maths, auth, error envelope, configuration. No database |
+| Backend API | `backend/tests/api` | 180 | The real application over a migrated database with a fixed clock: validation, errors, RBAC, ETag, idempotency, **the real worker** running deployments, retries, rollbacks, crash recovery, duplicate delivery, lost work, monitoring, metrics, dev sign-in, contract drift |
+| Backend integration | `backend/tests/integration` | 87 | Repositories and migrations on SQLite and PostgreSQL: constraints, compare-and-swap, outbox claiming with `SKIP LOCKED`, queries |
+| Concurrency (PostgreSQL) | in the API and integration suites | 2 | Two sessions claiming at once never take the same event; three workers racing on nine deployments apply each exactly once. Run when `TEST_DATABASE_URL` is set (CI always sets it) |
+| Architecture | `make arch` (import-linter) | 10 contracts | Domain purity, layer order, modules reach each other only through their application layer |
+| Frontend unit and component | `frontend/src/**/*.spec.ts` (Vitest) | 82 | Chart maths, formatting, error normalisation, auth, interceptors, loader; screens in loading, empty, error and success states; actions shown or hidden by role |
+| Frontend lint and format | ESLint with Angular and accessibility rules, Prettier | n/a | Part of CI |
+| Alert rules | `ops/prometheus/alerts_test.yml` (`promtool`) | 6 | Which alerts fire for given series; caught a real fault in the "stuck deployment" rule |
+| Smoke / acceptance | `scripts/smoke_test.py` against the Compose stack | 44 checks | Every persona, policy refusals, approvals, idempotent async deploy, production, monitoring, rollback, audit, security headers |
+| Restore drill | `make restore-check` | 1 | A backup restores into a scratch database with the audit trigger intact |
+| Manifests | `make ops-validate` (`kubeconform --strict`) | 16 objects | Kubernetes objects are schema-valid |
+
+Backend coverage is gated at 85% in CI and is about 96%.
+
+**Planned in the pyramid but not built** (and why): an adapter **contract suite** and a
+**migration test on populated data** (each port has one adapter and there is one migration, so
+there is nothing to compare yet); **browser end-to-end tests** (the smoke test covers the stack and
+component tests cover the screens); a **load test**. See [known-limitations.md](known-limitations.md).
+
+## Acceptance scenarios, and where each is proven
+
+| # | Scenario | Proven by |
+|---|---|---|
+| 1 | Register a model and two versions | API tests; smoke test step 1 |
+| 2 | Approve one version | API tests (approval and separation of duties); smoke step 3 |
+| 3 | An unapproved version cannot be deployed | Domain policy tests; API tests (`NOT_APPROVED`, `PRIOR_ENVIRONMENT_NOT_SUCCEEDED`); smoke step 2; the worker repeats the check (`test_the_worker_repeats_the_policy_check_before_acting`) |
+| 4 | Deploy an approved version asynchronously | API tests with the real worker; smoke step 4 |
+| 5 | Monitoring data shown in the UI | Monitoring API tests; UI verified in a real browser against the stack. No automated browser test |
+| 6 | Retry a failed deployment | Automatic: a flaky runtime succeeds on attempt 3. Manual: retry endpoint and the UI button tests |
+| 7 | Roll back a production deployment, including unsafe rollback refusal | API tests (success; no previous; runtime incompatible; not the live deployment; another in flight); smoke step 7 |
+| 8 | Duplicate deployment requests are safe | Idempotent replay (API and smoke); one in flight per model and environment (conflict); duplicate event delivery does not deploy twice; three concurrent workers |
+| 9 | API failures are shown clearly in the UI | Component tests for error panels with the reference and retry (server error, unreachable, not found); interceptor tests (a 401 signs out) |
+| 10 | Critical workflows verified by automated tests | Everything above runs in CI on every pull request |
+
 ## Test pyramid
 
 | Level | Location | Runs on | What it proves |

@@ -19,6 +19,7 @@ from mlops.platform.auth import DevJwtIdentityProvider, IdentityProvider, OidcJw
 from mlops.platform.config import Settings
 from mlops.platform.dev_login import build_dev_login_router, dev_login_enabled
 from mlops.platform.health import build_health_router
+from mlops.platform.metrics import build_metrics, build_metrics_router
 from mlops.platform.middleware import RequestContextMiddleware
 from mlops.platform.problem import install_error_handlers
 from mlops.platform.runtime import SystemClock, UuidGenerator
@@ -81,7 +82,8 @@ def create_app(
             {"name": "health", "description": "Liveness and readiness"},
         ],
     )
-    app.add_middleware(RequestContextMiddleware)
+    metrics_registry, http_metrics = build_metrics(session_factory, clock)
+    app.add_middleware(RequestContextMiddleware, metrics=http_metrics)
     install_error_handlers(app)
 
     app.state.identity_provider = identity_provider or build_identity_provider(settings, clock)
@@ -96,6 +98,7 @@ def create_app(
     )
 
     app.include_router(build_health_router(session_factory))
+    app.include_router(build_metrics_router(metrics_registry))
     # Before the registry router: `/versions/compare` must win over `/versions/{version}`.
     app.include_router(monitoring_router)
     app.include_router(registry_router)

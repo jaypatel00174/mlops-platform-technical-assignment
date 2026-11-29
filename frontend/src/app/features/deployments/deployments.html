@@ -79,7 +79,7 @@
           [deployments]="rows()"
           [selectedId]="id() ?? null"
           [compact]="!!id()"
-          (select)="select($event)"
+          (picked)="select($event)"
         />
       }
       @if (list.refreshFailed()) {

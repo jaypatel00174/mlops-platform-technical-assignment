@@ -22,7 +22,7 @@
     <mat-select
       class="select"
       [value]="environment()"
-      (selectionChange)="environment.set($event.value)"
+      (selectionChange)="pickEnvironment($event.value)"
       aria-label="Environment"
     >
       @for (name of environmentNames(); track name) {
