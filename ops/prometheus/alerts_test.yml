@@ -1,0 +1,104 @@
+# Unit tests for alerts.yml: feed in series and check which alerts fire. Run with `make ops-validate`.
+rule_files:
+  - alerts.yml
+
+evaluation_interval: 1m
+
+tests:
+  - name: a stalled queue warns after 5 minutes and goes critical after 10 minutes of waiting
+    interval: 1m
+    input_series:
+      - series: 'outbox_oldest_due_age_seconds'
+        # Waiting 700 seconds from the start and getting older.
+        values: '700+60x20'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: MlopsDeploymentQueueStalled
+        exp_alerts: []
+      - eval_time: 6m
+        alertname: MlopsDeploymentQueueStalled
+        exp_alerts:
+          - exp_labels: { severity: warning }
+            exp_annotations:
+              summary: "Deployment requests have been waiting for over 2 minutes"
+              description: "Check that workers are running and healthy, then consider adding replicas."
+      - eval_time: 6m
+        alertname: MlopsDeploymentQueueStalledCritical
+        exp_alerts:
+          - exp_labels: { severity: critical }
+            exp_annotations:
+              summary: "Deployment requests have been waiting for over 10 minutes"
+              description: "Workers are probably down. Nothing is being deployed."
+
+  - name: a healthy, draining queue raises nothing
+    interval: 1m
+    input_series:
+      - series: 'outbox_oldest_due_age_seconds'
+        values: '0 3 0 2 0 0 1 0 0 0'
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: MlopsDeploymentQueueStalled
+        exp_alerts: []
+
+  - name: dead outbox events are reported once they persist
+    interval: 1m
+    input_series:
+      - series: 'outbox_events{status="DEAD"}'
+        values: '0 0 2 2 2 2 2 2 2'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: MlopsDeadOutboxEvents
+        exp_alerts: []
+      - eval_time: 8m
+        alertname: MlopsDeadOutboxEvents
+        exp_alerts:
+          - exp_labels: { severity: warning, status: DEAD }
+            exp_annotations:
+              summary: "2 outbox event(s) were given up on"
+              description: "See the 'Events the worker gave up on' runbook: find the cause in the worker logs, then requeue."
+
+  - name: the database being unreachable is critical after 2 minutes
+    interval: 1m
+    input_series:
+      - series: 'database_up'
+        values: '1 1 0 0 0 0'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: MlopsDatabaseUnreachable
+        exp_alerts: []
+      - eval_time: 5m
+        alertname: MlopsDatabaseUnreachable
+        exp_alerts:
+          - exp_labels: { severity: critical }
+            exp_annotations:
+              summary: "The API cannot read the database"
+              description: "Deployment requests will fail. Check the database and the DATABASE_URL secret (see the 'API unreachable' runbook)."
+
+  - name: a deployment in flight for a quarter of an hour is reported as stuck
+    interval: 1m
+    input_series:
+      - series: 'deployments{status="DEPLOYING"}'
+        values: '1x25'
+      - series: 'deployments{status="SUCCEEDED"}'
+        values: '5x25'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: MlopsDeploymentsStuck
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: MlopsDeploymentsStuck
+        exp_alerts:
+          - exp_labels: { severity: warning }
+            exp_annotations:
+              summary: "A deployment has been validating or deploying for over 15 minutes"
+              description: "The reconciler should have recovered it. Check the reconciler is running (it runs inside the workers)."
+
+  - name: deployments that finish quickly are not reported as stuck
+    interval: 1m
+    input_series:
+      - series: 'deployments{status="DEPLOYING"}'
+        values: '1 0 0 1 0 0 1 0 0 0 1 0 0 0 0 0 1 0 0 0 0 0'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: MlopsDeploymentsStuck
+        exp_alerts: []
