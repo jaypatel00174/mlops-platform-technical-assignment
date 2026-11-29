@@ -1,0 +1,27 @@
+# One public entry point, with TLS, to the web tier only. The API is reached through it at /api,
+# and /metrics is not routed at all. Set the host, the TLS secret (or cert-manager issuer) and the
+# ingress class for your cluster.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: mlops
+  annotations:
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/proxy-body-size: "2m"
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts:
+        - mlops.CHANGE-ME.example.com
+      secretName: mlops-tls
+  rules:
+    - host: mlops.CHANGE-ME.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: web
+                port:
+                  name: http

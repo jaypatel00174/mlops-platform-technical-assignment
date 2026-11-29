@@ -1,0 +1,27 @@
+# Non-secret settings, read by the API, the worker and the migration job.
+#
+# The database URL is a secret and is NOT here. Create a Secret named `mlops-database` with the key
+# `DATABASE_URL` from your secret store, never from a committed file:
+#
+#   kubectl -n mlops create secret generic mlops-database \
+#     --from-literal=DATABASE_URL='postgresql+psycopg://USER:PASSWORD@HOST:5432/mlops?sslmode=require'
+#
+# Production mode refuses to start with development credentials or without an identity provider,
+# so every CHANGE-ME below must be set.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: mlops-config
+data:
+  APP_ENV: "production"
+  LOG_LEVEL: "INFO"
+  DEFAULT_TENANT: "default"
+  AUTH_BACKEND: "oidc_jwt"
+  OIDC_ISSUER: "https://CHANGE-ME.example.com/realms/mlops"
+  OIDC_AUDIENCE: "mlops-platform"
+  OIDC_JWKS_URL: "https://CHANGE-ME.example.com/realms/mlops/protocol/openid-connect/certs"
+  OIDC_ROLES_CLAIM: "roles"
+  # The stale threshold must be longer than the lease, or a slow worker is mistaken for a dead one.
+  WORKER_LEASE_SECONDS: "120"
+  RECONCILE_STALE_SECONDS: "300"
+  RETRY_MAX_ATTEMPTS: "3"

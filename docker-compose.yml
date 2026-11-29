@@ -1,0 +1,108 @@
+# Two ways to use this file:
+#
+#   make up         only the database, for working on the code with `make run`, `make worker`, `make ui`
+#   make stack-up   the whole system in containers: database, migrations, API, worker and web UI
+#
+# The full stack is a DEMO and local-evaluation setup: it runs with APP_ENV=local so the persona
+# sign-in works, and it uses the development credentials from .env.example. A shared environment
+# needs real secrets and an identity provider (AUTH_BACKEND=oidc_jwt); see docs/operations.md.
+name: mlops-platform
+
+x-backend: &backend
+  build:
+    context: .
+    dockerfile: backend/Dockerfile
+  image: mlops-platform/backend:local
+  environment: &backend-env
+    DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-mlops}:${POSTGRES_PASSWORD:-mlops}@db:5432/${POSTGRES_DB:-mlops}
+    APP_ENV: ${APP_ENV:-local}
+    LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    DEFAULT_TENANT: ${DEFAULT_TENANT:-default}
+    AUTH_BACKEND: ${AUTH_BACKEND:-dev_jwt}
+    DEV_JWT_SECRET: ${DEV_JWT_SECRET:-dev-only-secret-change-me-0123456789abcdef}
+    OIDC_ISSUER: ${OIDC_ISSUER:-}
+    OIDC_AUDIENCE: ${OIDC_AUDIENCE:-}
+    OIDC_JWKS_URL: ${OIDC_JWKS_URL:-}
+    OIDC_ROLES_CLAIM: ${OIDC_ROLES_CLAIM:-roles}
+  # The containers never need to write to their own filesystem.
+  read_only: true
+  tmpfs:
+    - /tmp
+  cap_drop: [ALL]
+  security_opt:
+    - no-new-privileges:true
+
+services:
+  db:
+    image: postgres:16.6-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-mlops}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-mlops}
+      POSTGRES_DB: ${POSTGRES_DB:-mlops}
+    ports:
+      - "${DB_PORT:-5432}:5432"
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  # Runs once and exits: brings the schema to the version this release expects.
+  migrate:
+    <<: *backend
+    command: ["alembic", "upgrade", "head"]
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
+  # Optional sample data (idempotent): `make stack-seed`.
+  seed:
+    <<: *backend
+    command: ["python", "-m", "mlops.seed", "--data-dir", "/app/data/seed"]
+    profiles: ["seed"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: "no"
+
+  api:
+    <<: *backend
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  # Same image, different command. Run more than one for throughput: they share the queue safely.
+  worker:
+    <<: *backend
+    command: ["python", "-m", "mlops.worker"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      disable: true
+    restart: unless-stopped
+
+  web:
+    build:
+      context: frontend
+    image: mlops-platform/web:local
+    ports:
+      - "${WEB_PORT:-8080}:8080"
+    depends_on:
+      api:
+        condition: service_healthy
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+
+volumes:
+  db-data:

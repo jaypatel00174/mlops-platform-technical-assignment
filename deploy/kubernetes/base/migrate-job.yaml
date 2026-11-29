@@ -1,0 +1,52 @@
+# Brings the schema to the version this release expects. Run it BEFORE rolling the API and worker:
+# migrations are backward compatible, so the old pods keep working while it runs.
+#
+# A Job's spec cannot be changed, so give each release its own: `kubectl create -f` with a
+# `generateName`, or delete the previous one first. CI/CD does this as a pre-deploy step.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: mlops-migrate
+  labels:
+    app.kubernetes.io/name: mlops-migrate
+    app.kubernetes.io/component: migrate
+spec:
+  backoffLimit: 3
+  ttlSecondsAfterFinished: 3600
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: mlops-migrate
+        app.kubernetes.io/component: migrate
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: migrate
+          image: mlops-platform/backend
+          command: ["alembic", "upgrade", "head"]
+          envFrom:
+            - configMapRef:
+                name: mlops-config
+            - secretRef:
+                name: mlops-database
+          resources:
+            requests: { cpu: 100m, memory: 128Mi }
+            limits: { memory: 256Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}

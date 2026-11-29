@@ -1,0 +1,100 @@
+# Alert rules for the platform, written against the metrics the API actually exposes at /metrics.
+# Assumes the API pods are scraped under the job name `mlops-api` (the pod annotations in
+# deploy/kubernetes do this). Validate with `make ops-validate`; unit tests are in alerts_test.yml.
+#
+# Each alert says what it means for a person and what to look at first. Runbooks are in
+# docs/operations.md.
+groups:
+  - name: mlops-availability
+    rules:
+      - alert: MlopsApiDown
+        expr: up{job="mlops-api"} == 0
+        for: 2m
+        labels: { severity: critical }
+        annotations:
+          summary: "The MLOps API is not answering ({{ $labels.instance }})"
+          description: "Prometheus cannot scrape this API pod. Check the pod and its readiness probe."
+
+      - alert: MlopsDatabaseUnreachable
+        expr: database_up == 0
+        for: 2m
+        labels: { severity: critical }
+        annotations:
+          summary: "The API cannot read the database"
+          description: "Deployment requests will fail. Check the database and the DATABASE_URL secret (see the 'API unreachable' runbook)."
+
+      - alert: MlopsHigh5xxRate
+        expr: |
+          sum(rate(http_requests_total{status=~"5.."}[5m]))
+            / sum(rate(http_requests_total[5m])) > 0.05
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "More than 5% of API requests are failing with a server error"
+          description: "Find an example by correlation id in the logs: errors are logged as http.unhandled_error."
+
+      - alert: MlopsSlowRequests
+        expr: |
+          histogram_quantile(0.95,
+            sum by (le) (rate(http_request_duration_seconds_bucket[5m]))) > 1
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "The slowest 5% of API requests take longer than 1 second"
+
+  - name: mlops-deployments
+    rules:
+      # Work is queueing faster than the workers drain it, or the workers are down.
+      - alert: MlopsDeploymentQueueStalled
+        expr: outbox_oldest_due_age_seconds > 120
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "Deployment requests have been waiting for over 2 minutes"
+          description: "Check that workers are running and healthy, then consider adding replicas."
+
+      - alert: MlopsDeploymentQueueStalledCritical
+        expr: outbox_oldest_due_age_seconds > 600
+        for: 5m
+        labels: { severity: critical }
+        annotations:
+          summary: "Deployment requests have been waiting for over 10 minutes"
+          description: "Workers are probably down. Nothing is being deployed."
+
+      # An event that failed too many times is parked for a person and never retried by itself.
+      - alert: MlopsDeadOutboxEvents
+        expr: outbox_events{status="DEAD"} > 0
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $value }} outbox event(s) were given up on"
+          description: "See the 'Events the worker gave up on' runbook: find the cause in the worker logs, then requeue."
+
+      # Something has been in flight, without a break, for 15 minutes. A healthy deployment
+      # finishes in seconds; the reconciler recovers crashed ones after about 5 minutes.
+      - alert: MlopsDeploymentsStuck
+        # The second condition demands a full 15 minutes of history, so a freshly started
+        # Prometheus cannot fire on a window it has not seen yet.
+        expr: |
+          min_over_time(sum(deployments{status=~"VALIDATING|DEPLOYING"})[15m:1m]) > 0
+            and
+          count_over_time(sum(deployments{status=~"VALIDATING|DEPLOYING"})[15m:1m]) >= 15
+        labels: { severity: warning }
+        annotations:
+          summary: "A deployment has been validating or deploying for over 15 minutes"
+          description: "The reconciler should have recovered it. Check the reconciler is running (it runs inside the workers)."
+
+      - alert: MlopsDeploymentFailureSpike
+        expr: delta(deployments{status="FAILED"}[30m]) > 3
+        labels: { severity: warning }
+        annotations:
+          summary: "More than 3 deployments failed in the last 30 minutes"
+          description: "Look at deployment_failures by failure_class: TRANSIENT points at the runtime, INTERNAL at the platform."
+
+      - alert: MlopsInternalFailures
+        expr: deployment_failures{failure_class="INTERNAL"} > 0
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "A deployment failed with an unexpected platform error"
+          description: "INTERNAL failures are not retried automatically. Take the reference from the deployment and read the logs."
