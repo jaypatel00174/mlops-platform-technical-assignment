@@ -15,6 +15,7 @@ from starlette.datastructures import Headers, MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from mlops.platform.context import reset_correlation_id, set_correlation_id
+from mlops.platform.metrics import HttpMetrics, route_label
 from mlops.platform.problem import problem_response
 
 HEADER = "X-Correlation-ID"
@@ -25,8 +26,9 @@ logger = structlog.get_logger("mlops.http")
 
 
 class RequestContextMiddleware:
-    def __init__(self, app: ASGIApp) -> None:
+    def __init__(self, app: ASGIApp, metrics: HttpMetrics | None = None) -> None:
         self.app = app
+        self.metrics = metrics
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http":
@@ -70,12 +72,15 @@ class RequestContextMiddleware:
                 )
                 await response(scope, receive, send_with_header)
         finally:
+            elapsed = time.perf_counter() - started_at
+            if self.metrics is not None:
+                self.metrics.observe(scope["method"], route_label(scope), status, elapsed)
             logger.info(
                 "http.request",
                 method=scope["method"],
                 path=scope["path"],
                 status=status,
-                duration_ms=round((time.perf_counter() - started_at) * 1000, 2),
+                duration_ms=round(elapsed * 1000, 2),
                 correlation_id=correlation_id,
             )
             structlog.contextvars.clear_contextvars()
