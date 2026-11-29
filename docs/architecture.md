@@ -71,6 +71,19 @@ flowchart LR
 | Kubeflow or Airflow | They solve training pipelines, which are out of scope. |
 | Server push (SSE/WebSocket) | Polling with backoff is enough for the UI. SSE is a later option behind the same API. |
 
+**Implementation status.** This document is the design. What exists and what is still only design:
+
+| Area | Status | Notes |
+|---|---|---|
+| Registry, lifecycle, approvals with separation of duties, audit | Built and tested | `registry`, `governance` modules |
+| Asynchronous deployment: outbox, worker, retry with backoff, failure classes, reconciler, rollback safety, idempotency, concurrency guards | Built and tested | Including three workers racing on PostgreSQL |
+| Monitoring: ingest, series, health status, version comparison | Built and tested | One default set of thresholds ([monitoring.md](monitoring.md)) |
+| RBAC, error envelope, correlation ids, structured logs, `/metrics`, health | Built and tested | [observability.md](observability.md) |
+| Angular UI | Built, unit and component tested | No browser end-to-end tests |
+| Containers, Compose stack, smoke test, backup and restore drill, CI | Built and exercised in CI | [operations.md](operations.md) |
+| Kubernetes manifests, Prometheus alert rules | Built and schema-validated, unit-tested (rules) | Not applied to a live cluster ([deploy/README.md](../deploy/README.md)) |
+| Real model runtime, real identity provider, OpenTelemetry tracing, metric rollups and partitions, row-level security, broker-based queue, Helm chart | **Design only** | Each is behind a port or a documented threshold; see [known-limitations.md](known-limitations.md) and the [roadmap](leadership/roadmap.md) |
+
 ## 3. Architecture overview
 
 **In one sentence:** a single backend application keeps an auditable record of ML models and hands slow deployment work to a background worker; an Angular website sits in front of it and PostgreSQL sits behind it.
@@ -650,9 +663,9 @@ flowchart LR
 | Signal | Implementation |
 |---|---|
 | Logs | structlog JSON with `correlation_id`, `tenant`, `model_id`, `deployment_id` |
-| Traces | OpenTelemetry (OTLP). Trace context travels in the outbox payload so worker spans link to the originating request. Optional if time-boxed |
-| Metrics | Prometheus format: `deployments_total{status,failure_class}`, `deployment_duration_seconds`, `outbox_lag_seconds`, `queue_depth`, `reconciler_repairs_total`, HTTP request rate, errors and duration |
-| Health | `/health/live` (process), `/health/ready` (database reachable, migrations at expected head, worker heartbeat) |
+| Traces | OpenTelemetry (OTLP). Trace context travels in the outbox payload so worker spans link to the originating request. **Not built**: the correlation id already travels that way, so a trace context would sit beside it |
+| Metrics | **Built.** Prometheus format at `/metrics` on the API: `http_requests_total`, `http_request_duration_seconds` (by route template), and database-backed gauges `deployments{status}`, `deployment_failures{failure_class}`, `outbox_events{status}`, `outbox_oldest_due_age_seconds`, `database_up`. Catalogue and dashboard queries in [observability.md](observability.md) |
+| Health | **Built.** `/health/live` (process), `/health/ready` and `/health` (database reachable, schema at the expected revision). A worker heartbeat is not built; the queue-age alert covers a dead worker |
 | Failure classification | Feeds alert routing: platform bugs page the platform team; `POLICY` failures do not page |
 
 ```mermaid
@@ -839,3 +852,6 @@ Accepted limitations: the DB outbox has a throughput ceiling (mitigated by the b
 - [Answers to the assignment questions](questions.md)
 - [ADRs](adr/)
 - [Leadership artifacts](leadership/)
+- [Monitoring rules](monitoring.md), [Observability](observability.md), [Operations guide](operations.md)
+- [Known limitations](known-limitations.md), [Demo walkthrough](demo-walkthrough.md)
+- [Kubernetes deployment](../deploy/README.md)

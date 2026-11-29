@@ -111,7 +111,7 @@ flowchart LR
 |---|---|---|---|
 | POST | `/models/{model_id}/versions/{version}/validate` | DRAFT to VALIDATED after checks | ml-engineer |
 | POST | `/models/{model_id}/versions/{version}/approve` | Body: `comment`. Approver must differ from registrant | approver |
-| POST | `/models/{model_id}/versions/{version}/reject` | Body: `reason` | approver |
+| POST | `/models/{model_id}/versions/{version}/reject` | Body: `comment` (the reason) | approver |
 | POST | `/models/{model_id}/versions/{version}/archive` | Allowed per lifecycle rules | release-manager |
 | GET | `/audit-events` | Filter by entity, actor, time | admin, approver |
 
@@ -160,9 +160,11 @@ X-Correlation-ID: c1f0a2d4-7b1e-4c3a-9d55-0a1b2c3d4e5f
 
 | Path | Purpose |
 |---|---|
+| `/health` | The brief's single health endpoint: same answer as `/health/ready` |
 | `/health/live` | Process is up |
-| `/health/ready` | Database reachable, migrations at expected head, worker heartbeat recent |
-| `/metrics` | Prometheus format (not exposed through the public gateway) |
+| `/health/ready` | Database reachable and schema at the expected revision (a worker heartbeat is not built) |
+| `/metrics` | Prometheus format, API only, internal network (the web tier answers 404). Catalogue: [observability.md](observability.md) |
+| `/api/v1/dev/token` | Development sign-in, mounted only for `AUTH_BACKEND=dev_jwt` with `APP_ENV` local or test. Not part of the published contract |
 | `/docs`, `/openapi.json` | Interactive docs and the contract |
 
 ## Behaviours worth stating
